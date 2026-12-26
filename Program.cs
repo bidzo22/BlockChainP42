@@ -31,6 +31,7 @@ while (true)
     Console.WriteLine("6 - Створити транзакцію");
     Console.WriteLine($"7 - Створити блок із транзакцій (очікують: {blockChain.PendingTransactions.Count})");
     Console.WriteLine("8 - Показати транзакції за типом");
+    Console.WriteLine("9 - Перевірка підписів");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -104,6 +105,10 @@ while (true)
 
         case "8":
             display.ShowTransactionsByType(blockChain);
+            break;
+
+        case "9":
+            new SignatureDemo().Run();
             break;
 
         case "0":

@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using BlockChainP42.Models;
 using BlockChainP42.Services;
 
@@ -27,6 +28,9 @@ while (true)
     Console.WriteLine("3 - Перемайнити один блок");
     Console.WriteLine("4 - Відновити весь ланцюг (RepairChain)");
     Console.WriteLine("5 - Симуляція атаки");
+    Console.WriteLine("6 - Створити транзакцію");
+    Console.WriteLine($"7 - Створити блок із транзакцій (очікують: {blockChain.PendingTransactions.Count})");
+    Console.WriteLine("8 - Показати транзакції за типом");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -75,6 +79,33 @@ while (true)
             new AttackSimulation().Run();
             break;
 
+        case "6":
+            var transaction = ReadTransaction();
+            blockChain.AddTransaction(transaction);
+            Console.WriteLine("Транзакцію додано:");
+            display.ShowTransaction(transaction);
+            break;
+
+        case "7":
+            if (blockChain.PendingTransactions.Count == 0)
+            {
+                Console.WriteLine("Спочатку створіть хоча б одну транзакцію.");
+                break;
+            }
+            if (!blockChain.IsValid())
+            {
+                Console.WriteLine("Ланцюг INVALID, спочатку відновіть його (пункт 4).");
+                break;
+            }
+            var newBlock = blockChain.CreateBlockFromTransactions("Miner");
+            Console.WriteLine($"Створено блок {newBlock.Index}, транзакцій: {newBlock.Transactions.Count}");
+            display.ShowStatus(blockChain);
+            break;
+
+        case "8":
+            display.ShowTransactionsByType(blockChain);
+            break;
+
         case "0":
         case null:
             return;
@@ -97,6 +128,54 @@ void FinishRepair()
     else
     {
         Console.WriteLine($"Цього недостатньо: перемайніть ще блок {blockChain.FindFirstInvalidIndex()}.");
+    }
+}
+
+Transaction ReadTransaction()
+{
+    return new Transaction
+    {
+        From = ReadText("From: "),
+        To = ReadText("To: "),
+        Amount = ReadAmount(),
+        Type = ReadType()
+    };
+}
+
+string ReadText(string title)
+{
+    while (true)
+    {
+        Console.Write(title);
+        string? input = Console.ReadLine();
+        if (input == null)
+            Environment.Exit(0);
+        if (!string.IsNullOrWhiteSpace(input))
+            return input.Trim();
+        Console.WriteLine("Поле не може бути порожнім.");
+    }
+}
+
+decimal ReadAmount()
+{
+    while (true)
+    {
+        string input = ReadText("Amount: ").Replace(',', '.');
+        if (decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount) && amount > 0)
+            return amount;
+        Console.WriteLine("Введіть число, більше за 0.");
+    }
+}
+
+TransactionType ReadType()
+{
+    while (true)
+    {
+        Console.WriteLine("Тип: 1 - Transfer, 2 - Purchase, 3 - Gift");
+        string input = ReadText("Type: ");
+        if (int.TryParse(input, out int number) && Enum.IsDefined((TransactionType)number))
+            return (TransactionType)number;
+        Console.WriteLine("Немає такого типу.");
     }
 }
 

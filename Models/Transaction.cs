@@ -1,0 +1,10 @@
+﻿namespace BlockChainP42.Models
+{
+    public class Transaction
+    {
+        public string From { get; set; } = string.Empty;
+        public string To { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public TransactionType Type { get; set; }
+    }
+}

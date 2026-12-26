@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using BlockChainP42.Models;
 
 namespace BlockChainP42.Services
@@ -8,7 +9,8 @@ namespace BlockChainP42.Services
     {
         public string ComputeHash(Block block)
         {
-            string rawData = $"{block.Index}{block.Data}{block.Timestamp.ToString("o")}{block.Author}|{block.Nonce}|{block.PrevHash}";
+            string transactions = JsonSerializer.Serialize(block.Transactions);
+            string rawData = $"{block.Index}{block.Data}{block.Timestamp.ToString("o")}{block.Author}|{transactions}|{block.Nonce}|{block.PrevHash}";
             return ComputeSha256(rawData);
         }
 

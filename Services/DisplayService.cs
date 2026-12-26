@@ -11,11 +11,35 @@ namespace BlockChainP42.Services
                 Console.WriteLine($"Index {block.Index}");
                 Console.WriteLine($"Data {block.Data}");
                 Console.WriteLine($"Author {block.Author}");
+                foreach (var transaction in block.Transactions)
+                    ShowTransaction(transaction);
                 Console.WriteLine($"Timestamp {block.Timestamp.ToString("o")}");
                 Console.WriteLine($"Nonce {block.Nonce}");
                 Console.WriteLine($"Hash {block.Hash}");
                 Console.WriteLine($"PrevHash {block.PrevHash}");
                 Console.WriteLine("------------------------------------------------------");
+            }
+        }
+
+        public void ShowTransaction(Transaction transaction)
+        {
+            Console.WriteLine($"  From: {transaction.From} | To: {transaction.To} | Amount: {transaction.Amount} | Type: {transaction.Type}");
+        }
+
+        public void ShowTransactionsByType(BlockChainService blockChain)
+        {
+            foreach (var type in Enum.GetValues<TransactionType>())
+            {
+                var transactions = blockChain.GetTransactionsByType(type);
+
+                Console.WriteLine($"=== {type} ({transactions.Count}) ===");
+                if (transactions.Count == 0)
+                    Console.WriteLine("  Немає транзакцій");
+
+                foreach (var transaction in transactions)
+                    ShowTransaction(transaction);
+
+                Console.WriteLine();
             }
         }
 

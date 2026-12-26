@@ -4,9 +4,9 @@ using BlockChainP42.Services;
 
 Console.OutputEncoding = Encoding.UTF8;
 if (OperatingSystem.IsWindows())
-    Console.InputEncoding = Encoding.Unicode; 
+    Console.InputEncoding = Encoding.Unicode;
 
-var blockChain = new BlockChainService(); 
+var blockChain = new BlockChainService();
 var display = new DisplayService();
 
 blockChain.AddBlock("Alisa Send Bob 10$", "Alisa");
@@ -26,6 +26,7 @@ while (true)
     Console.WriteLine("2 - Змінити дані блоку");
     Console.WriteLine("3 - Перемайнити один блок");
     Console.WriteLine("4 - Відновити весь ланцюг (RepairChain)");
+    Console.WriteLine("5 - Симуляція атаки");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -68,6 +69,10 @@ while (true)
             }
             repairTotal.Add(blockChain.RepairChain());
             FinishRepair();
+            break;
+
+        case "5":
+            new AttackSimulation().Run();
             break;
 
         case "0":

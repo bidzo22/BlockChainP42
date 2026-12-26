@@ -50,13 +50,16 @@ namespace BlockChainP42.Services
             Chain.Add(newBlock);
         }
 
-        
         public void ChangeData(int index, string newData)
         {
             Chain[index].Data = newData;
         }
 
-        
+        public void RecalculateHash(int index)
+        {
+            Chain[index].Hash = _hashingService.ComputeHash(Chain[index]);
+        }
+
         private MiningResult Mine(Block block)
         {
             var stopwatch = Stopwatch.StartNew();

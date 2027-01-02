@@ -1,4 +1,4 @@
-﻿namespace BlockChainP42.Models
+namespace BlockChainP42.Models
 {
     public class Block
     {

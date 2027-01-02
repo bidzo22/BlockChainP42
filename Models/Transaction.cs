@@ -1,4 +1,6 @@
-﻿namespace BlockChainP42.Models
+using System.Text.Json.Serialization;
+
+namespace BlockChainP42.Models
 {
     public class Transaction
     {
@@ -9,5 +11,11 @@
         public decimal Fee { get; set; }
         public TransactionType Type { get; set; }
         public string Signature { get; set; } = string.Empty;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? PublicKey { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? CreatedAt { get; set; }
     }
 }

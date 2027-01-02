@@ -1,4 +1,4 @@
-﻿using BlockChainP42.Models;
+using BlockChainP42.Models;
 
 namespace BlockChainP42.Services
 {
@@ -43,7 +43,7 @@ namespace BlockChainP42.Services
 
         private BlockChainService CreateChain()
         {
-            var blockChain = new BlockChainService();
+            var blockChain = new BlockChainService(10, 1000, 10);
 
             blockChain.CreateBlockFromTransactions("Alice");
             blockChain.CreateBlockFromTransactions("Alice");

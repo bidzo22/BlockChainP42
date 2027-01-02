@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using BlockChainP42.Models;
@@ -10,9 +10,8 @@ namespace BlockChainP42.Services
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
         private readonly object _lock = new object();
-        private readonly BlockChainService _blockChain = new BlockChainService();
+        private readonly NodeLedger _ledger = new NodeLedger();
         private readonly StateService _stateService = new StateService();
-        private readonly HashSet<string> _knownTransactions = new HashSet<string>();
         private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
         private readonly TcpListener _listener;
         private readonly List<int> _peers;
@@ -44,80 +43,65 @@ namespace BlockChainP42.Services
         public void Read(Action<BlockChainService> action)
         {
             lock (_lock)
-                action(_blockChain);
+                action(_ledger.BlockChain);
+        }
+
+        public NodeStatistics GetStatistics()
+        {
+            lock (_lock)
+                return _ledger.GetStatistics(_peers.Count);
         }
 
         public OperationResult CreateTransaction(Transaction transaction)
         {
+            OperationResult result;
             lock (_lock)
-            {
-                string? error = GetTransactionError(transaction);
-                if (error != null)
-                    return new OperationResult(false, error);
+                result = _ledger.AddTransaction(transaction);
 
-                decimal available = _blockChain.GetAvailableBalance(transaction.From);
-                if (available < transaction.Amount + transaction.Fee)
-                    return new OperationResult(false, $"{transaction.From} має доступно лише {available}");
+            if (result.Success)
+                BroadcastAsync(CreateMessage(transaction), Port).GetAwaiter().GetResult();
 
-                _knownTransactions.Add(transaction.Id);
-                _blockChain.AddTransaction(transaction);
-            }
-
-            BroadcastAsync(transaction, Port).GetAwaiter().GetResult();
-            return new OperationResult(true, $"транзакцію {transaction.Id} створено");
+            return result;
         }
 
-        public Block MineBlock(string miner)
+        public MiningReport MineBlock(string minerAddress)
         {
+            MiningReport report;
             lock (_lock)
-            {
-                var balances = _blockChain.GetBalances();
-                var selected = new List<Transaction>();
-                var postponed = new List<Transaction>();
+                report = _ledger.MineBlock(minerAddress);
 
-                foreach (var transaction in _blockChain.Mempool)
-                {
-                    decimal spent = transaction.Amount + transaction.Fee;
-                    if (balances.GetValueOrDefault(transaction.From) < spent)
-                    {
-                        postponed.Add(transaction);
-                        continue;
-                    }
+            BroadcastAsync(CreateChainMessage(), Port).GetAwaiter().GetResult();
+            return report;
+        }
 
-                    balances[transaction.From] -= spent;
-                    balances[transaction.To] = balances.GetValueOrDefault(transaction.To) + transaction.Amount;
-                    selected.Add(transaction);
-                }
-
-                _blockChain.Mempool = selected;
-                var block = _blockChain.CreateBlockFromTransactions(miner);
-                _blockChain.Mempool = postponed;
-
-                return block;
-            }
+        public void Synchronize()
+        {
+            var message = new NetworkMessage { Type = NetworkMessageType.GetChain, SenderPort = Port };
+            BroadcastAsync(message, Port).GetAwaiter().GetResult();
         }
 
         public OperationResult Save()
         {
             lock (_lock)
-                return _stateService.Save(_blockChain, StatePath);
+                return _stateService.Save(_ledger.BlockChain, StatePath);
         }
 
-        public OperationResult Load()
+        public OperationResult Load(out List<TransactionRejection> removed)
         {
+            removed = new List<TransactionRejection>();
+
             lock (_lock)
             {
-                var result = _stateService.Load(_blockChain, StatePath);
+                var result = _stateService.Load(_ledger.BlockChain, StatePath);
+                if (!result.Success)
+                    return result;
 
-                if (result.Success)
-                {
-                    _knownTransactions.Clear();
-                    _knownTransactions.UnionWith(_blockChain.Mempool.Select(transaction => transaction.Id));
-                    _knownTransactions.UnionWith(_blockChain.Chain.SelectMany(block => block.Transactions).Select(transaction => transaction.Id));
-                }
-
-                return result;
+                removed = _ledger.RevalidateMempool();
             }
+
+            BroadcastAsync(CreateChainMessage(), Port).GetAwaiter().GetResult();
+            Synchronize();
+            return new OperationResult(true, "стан відновлено");
         }
 
         private async Task ListenAsync()
@@ -144,57 +128,88 @@ namespace BlockChainP42.Services
         {
             try
             {
+                NetworkMessage? message;
                 using (client)
                 using (var timeout = new CancellationTokenSource(Timeout))
                 using (var reader = new StreamReader(client.GetStream()))
                 {
                     string? json = await reader.ReadLineAsync(timeout.Token);
-                    var message = json == null ? null : JsonSerializer.Deserialize<NetworkMessage>(json);
-
-                    if (message?.Transaction != null)
-                        await ReceiveTransactionAsync(message);
+                    message = json == null ? null : JsonSerializer.Deserialize<NetworkMessage>(json);
                 }
+
+                if (message?.Type == NetworkMessageType.Transaction && message.Transaction != null)
+                    await ReceiveTransactionAsync(message.Transaction, message.SenderPort);
+                else if (message?.Type == NetworkMessageType.Chain && message.Chain != null)
+                    await ReceiveChainAsync(message.Chain, message.SenderPort);
+                else if (message?.Type == NetworkMessageType.GetChain)
+                    await SendAsync(CreateChainMessage(), message.SenderPort);
             }
-            catch (Exception exception) when (exception is IOException or JsonException or OperationCanceledException)
+            catch (Exception exception)
             {
                 Log?.Invoke($"некоректне повідомлення: {exception.Message}");
             }
         }
 
-        private async Task ReceiveTransactionAsync(NetworkMessage message)
+        private async Task ReceiveTransactionAsync(Transaction transaction, int senderPort)
         {
-            var transaction = message.Transaction;
-
+            OperationResult result;
             lock (_lock)
+                result = _ledger.AddTransaction(transaction);
+
+            if (!result.Success)
             {
-                string? error = GetTransactionError(transaction);
-                if (error != null)
-                {
-                    Log?.Invoke($"транзакцію від ноди {message.SenderPort} відхилено: {error}");
-                    return;
-                }
-
-                if (!_knownTransactions.Add(transaction.Id))
-                {
-                    Log?.Invoke($"дублікат {transaction.Id} від ноди {message.SenderPort} проігноровано");
-                    return;
-                }
-
-                _blockChain.AddTransaction(transaction);
+                Log?.Invoke($"транзакцію {transaction.Id} від ноди {senderPort} відхилено: {result.Message}");
+                return;
             }
 
-            Log?.Invoke($"отримано транзакцію {transaction.Id} від ноди {message.SenderPort}, додано в Mempool");
-            await BroadcastAsync(transaction, message.SenderPort);
+            Log?.Invoke($"отримано транзакцію {transaction.Id} від ноди {senderPort}, додано в Mempool");
+            await BroadcastAsync(CreateMessage(transaction), senderPort);
         }
 
-        private Task BroadcastAsync(Transaction transaction, int exceptPort)
+        private async Task ReceiveChainAsync(List<Block> chain, int senderPort)
+        {
+            OperationResult result;
+            List<TransactionRejection> removed;
+            int mempoolCount;
+            lock (_lock)
+            {
+                result = _ledger.ReplaceChain(chain, out removed);
+                mempoolCount = _ledger.BlockChain.Mempool.Count;
+            }
+
+            if (!result.Success)
+            {
+                Log?.Invoke($"Chain від ноди {senderPort} відхилено: {result.Message}");
+                return;
+            }
+
+            Log?.Invoke($"Chain від ноди {senderPort} прийнято: {result.Message}");
+            foreach (var item in removed)
+                Log?.Invoke($"з Mempool видалено {item.TransactionId}: {item.Reason}");
+            Log?.Invoke($"у Mempool залишилося: {mempoolCount}");
+
+            await BroadcastAsync(CreateChainMessage(), senderPort);
+        }
+
+        private NetworkMessage CreateMessage(Transaction transaction)
+        {
+            return new NetworkMessage { Type = NetworkMessageType.Transaction, SenderPort = Port, Transaction = transaction };
+        }
+
+        private NetworkMessage CreateChainMessage()
+        {
+            lock (_lock)
+                return new NetworkMessage { Type = NetworkMessageType.Chain, SenderPort = Port, Chain = _ledger.BlockChain.Chain.ToList() };
+        }
+
+        private Task BroadcastAsync(NetworkMessage message, int exceptPort)
         {
             return Task.WhenAll(_peers
                 .Where(peer => peer != exceptPort)
-                .Select(peer => SendAsync(transaction, peer)));
+                .Select(peer => SendAsync(message, peer)));
         }
 
-        private async Task SendAsync(Transaction transaction, int peer)
+        private async Task SendAsync(NetworkMessage message, int peer)
         {
             try
             {
@@ -202,31 +217,16 @@ namespace BlockChainP42.Services
                 using var client = new TcpClient();
                 await client.ConnectAsync(IPAddress.Loopback, peer, timeout.Token);
 
-                var message = new NetworkMessage { SenderPort = Port, Transaction = transaction };
                 using var writer = new StreamWriter(client.GetStream());
-                await writer.WriteLineAsync(JsonSerializer.Serialize(message));
+                await writer.WriteLineAsync(JsonSerializer.Serialize(message).AsMemory(), timeout.Token);
                 await writer.FlushAsync(timeout.Token);
 
-                Log?.Invoke($"транзакцію {transaction.Id} надіслано ноді {peer}");
+                Log?.Invoke($"{message.Type} надіслано ноді {peer}");
             }
             catch (Exception exception) when (exception is SocketException or IOException or OperationCanceledException)
             {
                 Log?.Invoke($"нода {peer} недоступна");
             }
-        }
-
-        private string? GetTransactionError(Transaction transaction)
-        {
-            if (string.IsNullOrWhiteSpace(transaction.Id) || string.IsNullOrWhiteSpace(transaction.From) || string.IsNullOrWhiteSpace(transaction.To))
-                return "не заповнено Id, From або To";
-
-            if (transaction.From == BlockChainService.SystemName || transaction.Type == TransactionType.Coinbase)
-                return "coinbase-транзакцію може створити лише майнер";
-
-            if (transaction.Amount <= 0 || transaction.Fee < 0)
-                return "неправильна сума або комісія";
-
-            return null;
         }
     }
 }

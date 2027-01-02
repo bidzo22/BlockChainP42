@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using BlockChainP42.Models;
 
 namespace BlockChainP42.Services

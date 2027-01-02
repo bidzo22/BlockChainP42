@@ -1,4 +1,4 @@
-﻿namespace BlockChainP42.Services
+namespace BlockChainP42.Services
 {
     public class AttackSimulation
     {

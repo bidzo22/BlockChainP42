@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using BlockChainP42.Models;
 
 namespace BlockChainP42.Services
@@ -247,7 +247,7 @@ namespace BlockChainP42.Services
                 return "дані змінено, хеш не збігається";
 
             if (!block.Hash.StartsWith(Target, StringComparison.Ordinal))
-                return "блок не змайнено";
+                return "Proof of Work не виконано, блок не змайнено";
 
             string expectedPrevHash = index == 0 ? "0" : Chain[index - 1].Hash;
             if (block.PrevHash != expectedPrevHash)

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using BlockChainP42.Models;
 using BlockChainP42.Services;
@@ -41,6 +41,7 @@ while (true)
     Console.WriteLine("16 - Демонстрація Halving");
     Console.WriteLine("17 - Демонстрація Merkle Proof");
     Console.WriteLine("18 - Запустити ноду");
+    Console.WriteLine("19 - Демонстрація правил Mempool і синхронізації");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -158,6 +159,10 @@ while (true)
 
         case "18":
             new NodeApp().Run();
+            break;
+
+        case "19":
+            new NetworkRulesDemo().Run();
             break;
 
         case "0":

@@ -12,7 +12,7 @@ namespace BlockChainP42.Services
         private static readonly string Target = new string('0', Difficulty);
 
         public List<Block> Chain { get; set; }
-        public List<Transaction> PendingTransactions { get; set; }
+        public List<Transaction> Mempool { get; set; }
 
         private readonly HashingService _hashingService;
 
@@ -20,7 +20,7 @@ namespace BlockChainP42.Services
         {
             _hashingService = new HashingService();
             Chain = new List<Block>();
-            PendingTransactions = new List<Transaction>();
+            Mempool = new List<Transaction>();
 
             AddGenesisBlock();
         }
@@ -57,7 +57,35 @@ namespace BlockChainP42.Services
 
         public void AddTransaction(Transaction transaction)
         {
-            PendingTransactions.Add(transaction);
+            Mempool.Add(transaction);
+        }
+
+        public OperationResult CancelTransaction(string transactionId, string senderAddress)
+        {
+            var transaction = Mempool.FirstOrDefault(item => item.Id == transactionId);
+
+            if (transaction == null)
+                return new OperationResult(false, $"транзакції {transactionId} немає у Mempool");
+
+            if (transaction.From != senderAddress)
+                return new OperationResult(false, $"{senderAddress} не є відправником транзакції {transactionId}");
+
+            Mempool.Remove(transaction);
+            return new OperationResult(true, $"транзакцію {transactionId} скасовано");
+        }
+
+        public decimal GetAvailableBalance(string address)
+        {
+            decimal reserved = Mempool
+                .Where(transaction => transaction.From == address)
+                .Sum(transaction => transaction.Amount);
+
+            return GetBalance(address) - reserved;
+        }
+
+        public decimal GetBalance(string address)
+        {
+            return GetBalances().GetValueOrDefault(address);
         }
 
         public Block CreateBlockFromTransactions(string miner)
@@ -72,7 +100,7 @@ namespace BlockChainP42.Services
                     Type = TransactionType.Coinbase
                 }
             };
-            transactions.AddRange(PendingTransactions);
+            transactions.AddRange(Mempool);
 
             Block lastBlock = Chain[^1];
 
@@ -87,7 +115,7 @@ namespace BlockChainP42.Services
 
             Mine(newBlock);
             Chain.Add(newBlock);
-            PendingTransactions = new List<Transaction>();
+            Mempool = new List<Transaction>();
 
             return newBlock;
         }

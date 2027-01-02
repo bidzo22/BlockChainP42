@@ -77,6 +77,31 @@ namespace BlockChainP42.Services
             Console.ResetColor();
         }
 
+        public void ShowMempool(BlockChainService blockChain)
+        {
+            Console.WriteLine($"Mempool ({blockChain.Mempool.Count}):");
+            if (blockChain.Mempool.Count == 0)
+                Console.WriteLine("  Порожньо");
+
+            foreach (var transaction in blockChain.Mempool)
+            {
+                Console.WriteLine($"  Id: {transaction.Id}");
+                ShowTransaction(transaction);
+            }
+        }
+
+        public void ShowWalletBalance(BlockChainService blockChain, string address)
+        {
+            Console.WriteLine($"{address}: Balance = {blockChain.GetBalance(address)}, Available Balance = {blockChain.GetAvailableBalance(address)}");
+        }
+
+        public void ShowOperationResult(OperationResult result)
+        {
+            Console.ForegroundColor = result.Success ? ConsoleColor.Green : ConsoleColor.Red;
+            Console.WriteLine($"{(result.Success ? "УСПІХ" : "ВІДХИЛЕНО")}: {result.Message}");
+            Console.ResetColor();
+        }
+
         public void ShowMiningResult(string title, MiningResult result)
         {
             Console.WriteLine($"{title}: спроб {result.Attempts}, час {result.Time.TotalMilliseconds:F0} мс");

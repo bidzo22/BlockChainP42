@@ -29,11 +29,14 @@ while (true)
     Console.WriteLine("4 - Відновити весь ланцюг (RepairChain)");
     Console.WriteLine("5 - Симуляція атаки");
     Console.WriteLine("6 - Створити транзакцію");
-    Console.WriteLine($"7 - Створити блок із транзакцій (очікують: {blockChain.PendingTransactions.Count})");
+    Console.WriteLine($"7 - Створити блок із транзакцій (очікують: {blockChain.Mempool.Count})");
     Console.WriteLine("8 - Показати транзакції за типом");
     Console.WriteLine("9 - Перевірка підписів");
     Console.WriteLine("10 - Аудит економіки поточного ланцюга");
     Console.WriteLine("11 - Демонстрація аудиту з підробками");
+    Console.WriteLine("12 - Показати Mempool");
+    Console.WriteLine("13 - Скасувати транзакцію");
+    Console.WriteLine("14 - Демонстрація скасування");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -86,7 +89,9 @@ while (true)
             var transaction = ReadTransaction();
             blockChain.AddTransaction(transaction);
             Console.WriteLine("Транзакцію додано:");
+            Console.WriteLine($"  Id: {transaction.Id}");
             display.ShowTransaction(transaction);
+            display.ShowWalletBalance(blockChain, transaction.From);
             break;
 
         case "7":
@@ -115,6 +120,24 @@ while (true)
 
         case "11":
             new EconomyDemo().Run();
+            break;
+
+        case "12":
+            display.ShowMempool(blockChain);
+            break;
+
+        case "13":
+            display.ShowMempool(blockChain);
+            if (blockChain.Mempool.Count == 0)
+                break;
+            string transactionId = ReadText("Id транзакції: ");
+            string sender = ReadText("Ваша адреса: ");
+            display.ShowOperationResult(blockChain.CancelTransaction(transactionId, sender));
+            display.ShowWalletBalance(blockChain, sender);
+            break;
+
+        case "14":
+            new CancelDemo().Run();
             break;
 
         case "0":

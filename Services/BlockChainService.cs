@@ -5,6 +5,9 @@ namespace BlockChainP42.Services
 {
     public class BlockChainService
     {
+        public const string SystemName = "SYSTEM";
+        public const decimal MiningReward = 10;
+
         private const int Difficulty = 4;
         private static readonly string Target = new string('0', Difficulty);
 
@@ -57,16 +60,28 @@ namespace BlockChainP42.Services
             PendingTransactions.Add(transaction);
         }
 
-        public Block CreateBlockFromTransactions(string author)
+        public Block CreateBlockFromTransactions(string miner)
         {
+            var transactions = new List<Transaction>
+            {
+                new Transaction
+                {
+                    From = SystemName,
+                    To = miner,
+                    Amount = MiningReward,
+                    Type = TransactionType.Coinbase
+                }
+            };
+            transactions.AddRange(PendingTransactions);
+
             Block lastBlock = Chain[^1];
 
             var newBlock = new Block()
             {
                 Index = lastBlock.Index + 1,
-                Data = $"Transactions: {PendingTransactions.Count}",
-                Author = author,
-                Transactions = PendingTransactions,
+                Data = $"Transactions: {transactions.Count}",
+                Author = miner,
+                Transactions = transactions,
                 PrevHash = lastBlock.Hash,
             };
 
@@ -163,6 +178,95 @@ namespace BlockChainP42.Services
         public bool IsValid()
         {
             return FindFirstInvalidIndex() == -1;
+        }
+
+        public bool ValidateEconomy(out string message)
+        {
+            var balances = new Dictionary<string, decimal>();
+
+            for (int i = 0; i < Chain.Count; i++)
+            {
+                string? error = GetBlockError(i)
+                    ?? GetCoinbaseError(Chain[i])
+                    ?? ApplyTransactions(Chain[i], balances);
+
+                if (error != null)
+                {
+                    message = $"Block #{Chain[i].Index} INVALID\nПричина: {error}.";
+                    return false;
+                }
+            }
+
+            message = "Blockchain economy is valid.";
+            return true;
+        }
+
+        public Dictionary<string, decimal> GetBalances()
+        {
+            var balances = new Dictionary<string, decimal>();
+
+            foreach (var transaction in Chain.SelectMany(block => block.Transactions))
+                MoveCoins(transaction, balances);
+
+            return balances;
+        }
+
+        private string? GetCoinbaseError(Block block)
+        {
+            var coinbases = block.Transactions
+                .Where(transaction => transaction.Type == TransactionType.Coinbase)
+                .ToList();
+
+            foreach (var coinbase in coinbases)
+            {
+                if (coinbase.From != SystemName)
+                    return $"{coinbase.From} намагається створити coinbase-транзакцію, дозволено лише {SystemName}";
+            }
+
+            if (coinbases.Count > 1)
+                return $"у блоці {coinbases.Count} coinbase-транзакції, дозволено не більше однієї";
+
+            if (coinbases.Count == 1 && coinbases[0].Amount != MiningReward)
+                return $"неправильна нагорода майнеру. Дозволено {MiningReward}, записано {coinbases[0].Amount}";
+
+            return null;
+        }
+
+        private string? ApplyTransactions(Block block, Dictionary<string, decimal> balances)
+        {
+            foreach (var transaction in block.Transactions)
+            {
+                if (transaction.Type != TransactionType.Coinbase)
+                {
+                    if (transaction.From == SystemName)
+                        return $"{SystemName} може бути відправником лише в coinbase-транзакції";
+
+                    if (transaction.Amount <= 0)
+                        return $"{transaction.From} надсилає неприпустиму суму {transaction.Amount}";
+
+                    decimal balance = balances.GetValueOrDefault(transaction.From);
+                    if (balance < transaction.Amount)
+                        return $"{transaction.From} намагається витратити {transaction.Amount} монет при балансі {balance}";
+                }
+
+                MoveCoins(transaction, balances);
+
+                foreach (var wallet in balances)
+                {
+                    if (wallet.Value < 0)
+                        return $"баланс {wallet.Key} став від'ємним: {wallet.Value}";
+                }
+            }
+
+            return null;
+        }
+
+        private void MoveCoins(Transaction transaction, Dictionary<string, decimal> balances)
+        {
+            if (transaction.Type != TransactionType.Coinbase)
+                balances[transaction.From] = balances.GetValueOrDefault(transaction.From) - transaction.Amount;
+
+            balances[transaction.To] = balances.GetValueOrDefault(transaction.To) + transaction.Amount;
         }
     }
 }

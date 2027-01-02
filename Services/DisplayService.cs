@@ -30,6 +30,9 @@ namespace BlockChainP42.Services
         {
             foreach (var type in Enum.GetValues<TransactionType>())
             {
+                if (type == TransactionType.Coinbase)
+                    continue;
+
                 var transactions = blockChain.GetTransactionsByType(type);
 
                 Console.WriteLine($"=== {type} ({transactions.Count}) ===");
@@ -56,6 +59,22 @@ namespace BlockChainP42.Services
                 string? error = blockChain.GetBlockError(i);
                 Console.WriteLine($"  Блок {i}: {(error == null ? "OK" : "ПОШКОДЖЕНО - " + error)}");
             }
+        }
+
+        public void ShowBalances(BlockChainService blockChain)
+        {
+            Console.WriteLine("Баланси:");
+            foreach (var wallet in blockChain.GetBalances())
+                Console.WriteLine($"  {wallet.Key}: {wallet.Value}");
+        }
+
+        public void ShowEconomyAudit(BlockChainService blockChain)
+        {
+            bool isValid = blockChain.ValidateEconomy(out string message);
+
+            Console.ForegroundColor = isValid ? ConsoleColor.Green : ConsoleColor.Red;
+            Console.WriteLine(message);
+            Console.ResetColor();
         }
 
         public void ShowMiningResult(string title, MiningResult result)

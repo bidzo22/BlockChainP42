@@ -4,6 +4,7 @@
     {
         Transfer = 1,
         Purchase = 2,
-        Gift = 3
+        Gift = 3,
+        Coinbase = 4
     }
 }

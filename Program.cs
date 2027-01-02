@@ -32,6 +32,8 @@ while (true)
     Console.WriteLine($"7 - Створити блок із транзакцій (очікують: {blockChain.PendingTransactions.Count})");
     Console.WriteLine("8 - Показати транзакції за типом");
     Console.WriteLine("9 - Перевірка підписів");
+    Console.WriteLine("10 - Аудит економіки поточного ланцюга");
+    Console.WriteLine("11 - Демонстрація аудиту з підробками");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -88,17 +90,12 @@ while (true)
             break;
 
         case "7":
-            if (blockChain.PendingTransactions.Count == 0)
-            {
-                Console.WriteLine("Спочатку створіть хоча б одну транзакцію.");
-                break;
-            }
             if (!blockChain.IsValid())
             {
                 Console.WriteLine("Ланцюг INVALID, спочатку відновіть його (пункт 4).");
                 break;
             }
-            var newBlock = blockChain.CreateBlockFromTransactions("Miner");
+            var newBlock = blockChain.CreateBlockFromTransactions(ReadText("Ім'я майнера: "));
             Console.WriteLine($"Створено блок {newBlock.Index}, транзакцій: {newBlock.Transactions.Count}");
             display.ShowStatus(blockChain);
             break;
@@ -109,6 +106,15 @@ while (true)
 
         case "9":
             new SignatureDemo().Run();
+            break;
+
+        case "10":
+            display.ShowBalances(blockChain);
+            display.ShowEconomyAudit(blockChain);
+            break;
+
+        case "11":
+            new EconomyDemo().Run();
             break;
 
         case "0":
@@ -178,7 +184,7 @@ TransactionType ReadType()
     {
         Console.WriteLine("Тип: 1 - Transfer, 2 - Purchase, 3 - Gift");
         string input = ReadText("Type: ");
-        if (int.TryParse(input, out int number) && Enum.IsDefined((TransactionType)number))
+        if (int.TryParse(input, out int number) && number >= 1 && number <= 3)
             return (TransactionType)number;
         Console.WriteLine("Немає такого типу.");
     }

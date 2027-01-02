@@ -6,7 +6,6 @@ namespace BlockChainP42.Services
     public class BlockChainService
     {
         public const string SystemName = "SYSTEM";
-        public const decimal MiningReward = 10;
 
         private const int Difficulty = 4;
         private static readonly string Target = new string('0', Difficulty);
@@ -15,9 +14,15 @@ namespace BlockChainP42.Services
         public List<Transaction> Mempool { get; set; }
 
         private readonly HashingService _hashingService;
+        private readonly decimal _initialReward;
+        private readonly int _halvingInterval;
+        private readonly decimal _minimumReward;
 
-        public BlockChainService()
+        public BlockChainService(decimal initialReward = 64, int halvingInterval = 4, decimal minimumReward = 2)
         {
+            _initialReward = initialReward;
+            _halvingInterval = halvingInterval;
+            _minimumReward = minimumReward;
             _hashingService = new HashingService();
             Chain = new List<Block>();
             Mempool = new List<Transaction>();
@@ -41,18 +46,85 @@ namespace BlockChainP42.Services
 
         public void AddBlock(string data, string author)
         {
+            AddMinedBlock(data, author, new List<Transaction>());
+        }
+
+        private Block AddMinedBlock(string data, string miner, List<Transaction> transactions)
+        {
             Block lastBlock = Chain[^1];
+            int index = lastBlock.Index + 1;
+
+            var coinbase = new Transaction
+            {
+                From = SystemName,
+                To = miner,
+                Amount = GetMiningReward(index) + transactions.Sum(transaction => transaction.Fee),
+                Type = TransactionType.Coinbase
+            };
 
             var newBlock = new Block()
             {
-                Index = lastBlock.Index + 1,
+                Index = index,
                 Data = data,
-                Author = author,
+                Author = miner,
+                Transactions = new List<Transaction> { coinbase },
                 PrevHash = lastBlock.Hash,
             };
+            newBlock.Transactions.AddRange(transactions);
 
             Mine(newBlock);
             Chain.Add(newBlock);
+
+            return newBlock;
+        }
+
+        public decimal GetMiningReward(int blockIndex)
+        {
+            if (blockIndex < 1)
+                return 0;
+
+            int halvings = (blockIndex - 1) / _halvingInterval;
+            decimal reward = _initialReward;
+
+            for (int i = 0; i < halvings && reward > _minimumReward; i++)
+                reward /= 2;
+
+            return Math.Max(reward, _minimumReward);
+        }
+
+        public List<RewardCheck> ValidateMiningRewards()
+        {
+            return Chain
+                .Where(block => block.Index > 0)
+                .Select(block => new RewardCheck
+                {
+                    BlockIndex = block.Index,
+                    ExpectedReward = GetMiningReward(block.Index),
+                    Fees = GetFees(block),
+                    ActualCoinbase = GetCoinbaseAmount(block)
+                })
+                .ToList();
+        }
+
+        public decimal GetTotalCoinsCreated()
+        {
+            return Chain
+                .Where(block => block.Transactions.Any(transaction => transaction.Type == TransactionType.Coinbase))
+                .Sum(block => GetCoinbaseAmount(block) - GetFees(block));
+        }
+
+        private decimal GetFees(Block block)
+        {
+            return block.Transactions
+                .Where(transaction => transaction.Type != TransactionType.Coinbase)
+                .Sum(transaction => transaction.Fee);
+        }
+
+        private decimal GetCoinbaseAmount(Block block)
+        {
+            return block.Transactions
+                .Where(transaction => transaction.Type == TransactionType.Coinbase)
+                .Sum(transaction => transaction.Amount);
         }
 
         public void AddTransaction(Transaction transaction)
@@ -78,7 +150,7 @@ namespace BlockChainP42.Services
         {
             decimal reserved = Mempool
                 .Where(transaction => transaction.From == address)
-                .Sum(transaction => transaction.Amount);
+                .Sum(transaction => transaction.Amount + transaction.Fee);
 
             return GetBalance(address) - reserved;
         }
@@ -90,31 +162,7 @@ namespace BlockChainP42.Services
 
         public Block CreateBlockFromTransactions(string miner)
         {
-            var transactions = new List<Transaction>
-            {
-                new Transaction
-                {
-                    From = SystemName,
-                    To = miner,
-                    Amount = MiningReward,
-                    Type = TransactionType.Coinbase
-                }
-            };
-            transactions.AddRange(Mempool);
-
-            Block lastBlock = Chain[^1];
-
-            var newBlock = new Block()
-            {
-                Index = lastBlock.Index + 1,
-                Data = $"Transactions: {transactions.Count}",
-                Author = miner,
-                Transactions = transactions,
-                PrevHash = lastBlock.Hash,
-            };
-
-            Mine(newBlock);
-            Chain.Add(newBlock);
+            var newBlock = AddMinedBlock($"Transactions: {Mempool.Count + 1}", miner, Mempool);
             Mempool = new List<Transaction>();
 
             return newBlock;
@@ -254,8 +302,9 @@ namespace BlockChainP42.Services
             if (coinbases.Count > 1)
                 return $"у блоці {coinbases.Count} coinbase-транзакції, дозволено не більше однієї";
 
-            if (coinbases.Count == 1 && coinbases[0].Amount != MiningReward)
-                return $"неправильна нагорода майнеру. Дозволено {MiningReward}, записано {coinbases[0].Amount}";
+            decimal allowed = GetMiningReward(block.Index) + GetFees(block);
+            if (coinbases.Count == 1 && coinbases[0].Amount != allowed)
+                return $"неправильна нагорода майнеру. Дозволено {allowed}, записано {coinbases[0].Amount}";
 
             return null;
         }
@@ -272,9 +321,13 @@ namespace BlockChainP42.Services
                     if (transaction.Amount <= 0)
                         return $"{transaction.From} надсилає неприпустиму суму {transaction.Amount}";
 
+                    if (transaction.Fee < 0)
+                        return $"{transaction.From} вказує від'ємну комісію {transaction.Fee}";
+
+                    decimal spent = transaction.Amount + transaction.Fee;
                     decimal balance = balances.GetValueOrDefault(transaction.From);
-                    if (balance < transaction.Amount)
-                        return $"{transaction.From} намагається витратити {transaction.Amount} монет при балансі {balance}";
+                    if (balance < spent)
+                        return $"{transaction.From} намагається витратити {spent} монет при балансі {balance}";
                 }
 
                 MoveCoins(transaction, balances);
@@ -292,7 +345,7 @@ namespace BlockChainP42.Services
         private void MoveCoins(Transaction transaction, Dictionary<string, decimal> balances)
         {
             if (transaction.Type != TransactionType.Coinbase)
-                balances[transaction.From] = balances.GetValueOrDefault(transaction.From) - transaction.Amount;
+                balances[transaction.From] = balances.GetValueOrDefault(transaction.From) - transaction.Amount - transaction.Fee;
 
             balances[transaction.To] = balances.GetValueOrDefault(transaction.To) + transaction.Amount;
         }

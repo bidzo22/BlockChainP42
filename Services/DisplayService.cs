@@ -23,7 +23,7 @@ namespace BlockChainP42.Services
 
         public void ShowTransaction(Transaction transaction)
         {
-            Console.WriteLine($"  From: {transaction.From} | To: {transaction.To} | Amount: {transaction.Amount} | Type: {transaction.Type}");
+            Console.WriteLine($"  From: {transaction.From} | To: {transaction.To} | Amount: {transaction.Amount} | Fee: {transaction.Fee} | Type: {transaction.Type}");
         }
 
         public void ShowTransactionsByType(BlockChainService blockChain)
@@ -75,6 +75,35 @@ namespace BlockChainP42.Services
             Console.ForegroundColor = isValid ? ConsoleColor.Green : ConsoleColor.Red;
             Console.WriteLine(message);
             Console.ResetColor();
+        }
+
+        public void ShowMiningRewards(BlockChainService blockChain)
+        {
+            var checks = blockChain.ValidateMiningRewards();
+
+            foreach (var check in checks)
+            {
+                if (check.IsValid)
+                {
+                    Console.WriteLine($"Block #{check.BlockIndex}: Reward {check.ExpectedReward} + Fees {check.Fees} = Coinbase {check.ActualCoinbase} OK");
+                    continue;
+                }
+
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"Block #{check.BlockIndex}");
+                Console.WriteLine($"Expected Reward: {check.ExpectedReward}");
+                Console.WriteLine($"Fees: {check.Fees}");
+                Console.WriteLine($"Expected Coinbase: {check.ExpectedCoinbase}");
+                Console.WriteLine($"Actual Coinbase: {check.ActualCoinbase}");
+                Console.WriteLine("INVALID");
+                Console.ResetColor();
+            }
+
+            bool isValid = checks.All(check => check.IsValid);
+            Console.ForegroundColor = isValid ? ConsoleColor.Green : ConsoleColor.Red;
+            Console.WriteLine($"Mining rewards: {(isValid ? "VALID" : "INVALID")}");
+            Console.ResetColor();
+            Console.WriteLine($"Total Coins Created: {blockChain.GetTotalCoinsCreated()}");
         }
 
         public void ShowMempool(BlockChainService blockChain)

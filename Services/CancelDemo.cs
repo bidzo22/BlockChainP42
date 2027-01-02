@@ -8,7 +8,7 @@ namespace BlockChainP42.Services
 
         public void Run()
         {
-            var blockChain = new BlockChainService();
+            var blockChain = new BlockChainService(10, 1000, 10);
             for (int i = 0; i < 5; i++)
                 blockChain.CreateBlockFromTransactions("Alice");
 

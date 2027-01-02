@@ -33,7 +33,7 @@ namespace BlockChainP42.Services
                 {
                     From = BlockChainService.SystemName,
                     To = "Bob",
-                    Amount = BlockChainService.MiningReward,
+                    Amount = 10,
                     Type = TransactionType.Coinbase
                 }));
 

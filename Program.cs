@@ -37,6 +37,8 @@ while (true)
     Console.WriteLine("12 - Показати Mempool");
     Console.WriteLine("13 - Скасувати транзакцію");
     Console.WriteLine("14 - Демонстрація скасування");
+    Console.WriteLine("15 - Перевірити нагороди поточного ланцюга");
+    Console.WriteLine("16 - Демонстрація Halving");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -140,6 +142,14 @@ while (true)
             new CancelDemo().Run();
             break;
 
+        case "15":
+            display.ShowMiningRewards(blockChain);
+            break;
+
+        case "16":
+            new HalvingDemo().Run();
+            break;
+
         case "0":
         case null:
             return;
@@ -172,6 +182,7 @@ Transaction ReadTransaction()
         From = ReadText("From: "),
         To = ReadText("To: "),
         Amount = ReadAmount(),
+        Fee = ReadFee(),
         Type = ReadType()
     };
 }
@@ -198,6 +209,17 @@ decimal ReadAmount()
         if (decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount) && amount > 0)
             return amount;
         Console.WriteLine("Введіть число, більше за 0.");
+    }
+}
+
+decimal ReadFee()
+{
+    while (true)
+    {
+        string input = ReadText("Fee: ").Replace(',', '.');
+        if (decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal fee) && fee >= 0)
+            return fee;
+        Console.WriteLine("Введіть 0 або більше.");
     }
 }
 

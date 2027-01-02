@@ -33,6 +33,7 @@ namespace BlockChainP42.Services
                 transaction.From,
                 transaction.To,
                 transaction.Amount,
+                        transaction.Fee,
                 transaction.Type
             });
 

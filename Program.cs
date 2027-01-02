@@ -40,6 +40,7 @@ while (true)
     Console.WriteLine("15 - Перевірити нагороди поточного ланцюга");
     Console.WriteLine("16 - Демонстрація Halving");
     Console.WriteLine("17 - Демонстрація Merkle Proof");
+    Console.WriteLine("18 - Запустити ноду");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -153,6 +154,10 @@ while (true)
 
         case "17":
             new MerkleDemo().Run();
+            break;
+
+        case "18":
+            new NodeApp().Run();
             break;
 
         case "0":

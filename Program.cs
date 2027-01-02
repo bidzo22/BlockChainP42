@@ -39,6 +39,7 @@ while (true)
     Console.WriteLine("14 - Демонстрація скасування");
     Console.WriteLine("15 - Перевірити нагороди поточного ланцюга");
     Console.WriteLine("16 - Демонстрація Halving");
+    Console.WriteLine("17 - Демонстрація Merkle Proof");
     Console.WriteLine("0 - Вихід");
     Console.Write("Вибір: ");
 
@@ -148,6 +149,10 @@ while (true)
 
         case "16":
             new HalvingDemo().Run();
+            break;
+
+        case "17":
+            new MerkleDemo().Run();
             break;
 
         case "0":

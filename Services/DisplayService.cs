@@ -17,6 +17,7 @@ namespace BlockChainP42.Services
                 Console.WriteLine($"Nonce {block.Nonce}");
                 Console.WriteLine($"Hash {block.Hash}");
                 Console.WriteLine($"PrevHash {block.PrevHash}");
+                Console.WriteLine($"MerkleRoot {block.MerkleRoot}");
                 Console.WriteLine("------------------------------------------------------");
             }
         }

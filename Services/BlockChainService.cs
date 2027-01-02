@@ -14,6 +14,7 @@ namespace BlockChainP42.Services
         public List<Transaction> Mempool { get; set; }
 
         private readonly HashingService _hashingService;
+        private readonly MerkleService _merkleService = new MerkleService();
         private readonly decimal _initialReward;
         private readonly int _halvingInterval;
         private readonly decimal _minimumReward;
@@ -190,6 +191,7 @@ namespace BlockChainP42.Services
         {
             var stopwatch = Stopwatch.StartNew();
             long attempts = 0;
+            block.MerkleRoot = _merkleService.ComputeRoot(block.Transactions);
             block.Nonce = -1;
 
             do
@@ -237,6 +239,9 @@ namespace BlockChainP42.Services
         public string? GetBlockError(int index)
         {
             var block = Chain[index];
+
+            if (block.MerkleRoot != _merkleService.ComputeRoot(block.Transactions))
+                return "транзакції змінено, MerkleRoot не збігається";
 
             if (block.Hash != _hashingService.ComputeHash(block))
                 return "дані змінено, хеш не збігається";
